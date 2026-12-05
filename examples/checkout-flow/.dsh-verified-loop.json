@@ -1,0 +1,20 @@
+{
+  "verifyCommands": [
+    {
+      "name": "fixture",
+      "command": "node demo-check.mjs",
+      "timeoutMs": 15000
+    }
+  ],
+  "requiredCommands": ["fixture"],
+  "retryBudget": {
+    "COMPILE_ERROR": 3,
+    "ASSERTION_FAILURE": 3,
+    "TIMEOUT": 2,
+    "ENVIRONMENT_ERROR": 1,
+    "COMMAND_NOT_FOUND": 0,
+    "PERMISSION_ERROR": 0,
+    "DEPENDENCY_ERROR": 1,
+    "UNKNOWN_ERROR": 1
+  }
+}
