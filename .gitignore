@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build output
+lib/
+dist/
+*.tsbuildinfo
+
+# Test and tool artifacts
+test/.tmp/
+.verified-loop/
+coverage/
+*.log
+
+# Local environment and secrets
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
+
+# Local verification state (never commit runtime state)
+.verified-loop-state/
