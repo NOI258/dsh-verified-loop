@@ -105,3 +105,29 @@ test('onSpawn reports a real pid', async () => {
   assert.ok(Number.isInteger(pid) && pid > 0)
   assert.equal(record.success, true)
 })
+
+test('a timed-out run still resolves when a descendant keeps the stdio pipes open', async () => {
+  const cwd = await tempDir()
+  const verifier = new Verifier()
+  const started = Date.now()
+  // 子进程忽略 SIGTERM（由 2 秒后的 SIGKILL 收掉），同时派生一个脱离进程组的
+  // 孙进程并让它继承 stdout。孙进程存活期间 `close` 不会触发，验证必须在硬截止
+  // 时间内按已采集的证据返回，而不是永远挂住。
+  const record = await verifier.run(
+    {
+      name: 'orphan',
+      command:
+        'node -e "process.on(\'SIGTERM\',()=>{}); require(\'child_process\').spawn(\'sleep\',[\'30\'],{stdio:\'inherit\',detached:true}).unref(); setTimeout(()=>{},20000)"',
+      // 1.5s 给 node 启动留足余量：并行测试时启动慢会让 SIGTERM 在
+      // 忽略信号的处理函数安装之前到达，孙进程就来不及持有管道。
+      timeoutMs: 1_500,
+    },
+    { cwd, seq: 0 },
+  )
+  const elapsed = Date.now() - started
+  assert.equal(record.timedOut, true)
+  assert.equal(record.success, false)
+  assert.equal(record.closeTimedOut, true)
+  assert.equal(typeof record.stillRunning, 'boolean')
+  assert.ok(elapsed < 12_000, `run took too long: ${elapsed}ms`)
+})

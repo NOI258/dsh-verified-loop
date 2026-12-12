@@ -440,6 +440,7 @@ export function registerTools(host: ToolHost, deps: ToolDeps): void {
           timedOut: verification.timedOut,
           cancelled: verification.cancelled,
           stillRunning: verification.stillRunning,
+          closeTimedOut: verification.closeTimedOut === true,
           durationMs: verification.durationMs,
           success: verification.success,
           stdoutTruncated: verification.stdoutTruncated,
