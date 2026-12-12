@@ -98,10 +98,10 @@ export function evaluateCompletion(state: TaskState): CompletionDecision {
   }
 
   if (reasons.length > 0) {
+    // A required command that never ran, one that failed, an unresolved
+    // failure, or a stale/blocked audit all land here: none of them is
+    // evidence of completion.
     return { verdict: 'REJECTED', reasons, checkedAt: now }
-  }
-  if (missing.length > 0) {
-    return { verdict: 'PARTIALLY_VERIFIED', reasons, checkedAt: now }
   }
   return { verdict: 'COMPLETED', reasons: ['all completion conditions satisfied'], checkedAt: now }
 }

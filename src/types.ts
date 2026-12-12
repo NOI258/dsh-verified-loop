@@ -136,6 +136,12 @@ export interface VerificationRecord {
    * `null` when the check does not apply (normal exit).
    */
   stillRunning: boolean | null
+  /**
+   * True when the kill deadline expired before the process closed, so the
+   * record was settled from partial evidence. `stillRunning` then reports the
+   * observed process state at that moment.
+   */
+  closeTimedOut?: boolean
   durationMs: number
   startedAt: number
   finishedAt: number

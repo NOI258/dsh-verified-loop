@@ -78,18 +78,35 @@ function killTree(child: ReturnType<typeof spawn>, signal: NodeJS.Signals): void
   }
 }
 
-/** Wait for a child to close, resolving even if the close event is late. */
-function waitForClose(child: ReturnType<typeof spawn>): Promise<{ code: number | null; signal: string | null }> {
-  return new Promise(resolve => {
-    let settled = false
-    const finish = (code: number | null, signal: string | null): void => {
-      if (settled) return
-      settled = true
-      resolve({ code, signal })
-    }
-    child.once('close', (code, signal) => finish(code, signal ?? null))
-    child.once('error', () => finish(null, null))
+/** A close waiter that can also be settled by the caller. */
+interface CloseWaiter {
+  promise: Promise<{ code: number | null; signal: string | null }>
+  /** Settle the waiter now, as if the child had closed without a code. */
+  force: () => void
+}
+
+/**
+ * Wait for a child to close, with an escape hatch.
+ *
+ * `close` only fires once every process holding the inherited stdio pipes has
+ * exited. A grandchild that survives the kill keeps the pipes open, so a plain
+ * `close` listener can wait forever. The caller arms `force()` on a hard
+ * deadline so a timed-out run always resolves.
+ */
+function waitForClose(child: ReturnType<typeof spawn>): CloseWaiter {
+  let settled = false
+  let settle: (value: { code: number | null; signal: string | null }) => void = () => {}
+  const promise = new Promise<{ code: number | null; signal: string | null }>(resolve => {
+    settle = resolve
   })
+  const finish = (code: number | null, signal: string | null): void => {
+    if (settled) return
+    settled = true
+    settle({ code, signal })
+  }
+  child.once('close', (code, signal) => finish(code, signal ?? null))
+  child.once('error', () => finish(null, null))
+  return { promise, force: () => finish(null, null) }
 }
 
 /** The verification executor. One instance per plugin instance. */
@@ -169,7 +186,11 @@ export class Verifier {
 
     let timeoutTimer: NodeJS.Timeout | undefined
     let killEscalation: NodeJS.Timeout | undefined
+    let hardDeadline: NodeJS.Timeout | undefined
     let abortListener: (() => void) | undefined
+    let closeTimedOut = false
+
+    const waiter = waitForClose(child)
 
     const requestKill = (): void => {
       killTree(child, 'SIGTERM')
@@ -177,6 +198,16 @@ export class Verifier {
         killTree(child, 'SIGKILL')
       }, 2_000)
       killEscalation.unref?.()
+      // A surviving descendant can hold the stdio pipes open forever, so
+      // `close` may never arrive. Guarantee the run resolves with the evidence
+      // collected so far instead of hanging the whole loop.
+      hardDeadline = setTimeout(() => {
+        closeTimedOut = true
+        child.stdout?.destroy()
+        child.stderr?.destroy()
+        waiter.force()
+      }, 5_000)
+      hardDeadline.unref?.()
     }
 
     if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
@@ -197,11 +228,12 @@ export class Verifier {
       else signal.addEventListener('abort', abortListener, { once: true })
     }
 
-    const closed = await waitForClose(child)
+    const closed = await waiter.promise
     if (timeoutTimer !== undefined) clearTimeout(timeoutTimer)
     if (killEscalation !== undefined) clearTimeout(killEscalation)
+    if (hardDeadline !== undefined) clearTimeout(hardDeadline)
     if (abortListener !== undefined) options.signal?.removeEventListener('abort', abortListener)
-    if (pid !== null && (timedOut || cancelled)) {
+    if (pid !== null && (timedOut || cancelled || closeTimedOut)) {
       // Confirm whether the original process is really gone: a timeout that
       // leaves a live process is not the same state as a clean kill.
       stillRunning = isProcessAlive(pid)
@@ -229,6 +261,7 @@ export class Verifier {
       timedOut,
       cancelled,
       stillRunning,
+      closeTimedOut,
       durationMs: finishedAt - startedAt,
       startedAt,
       finishedAt,

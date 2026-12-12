@@ -6,6 +6,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A verification whose child process was killed on timeout or cancellation no
+  longer hangs when a surviving descendant still holds the inherited stdio
+  pipes. `close` may never fire in that situation, so the run is now settled on
+  a 5-second hard deadline from the evidence already captured; the record marks
+  `closeTimedOut: true` and reports the observed process state in
+  `stillRunning`.
+- Removed an unreachable branch in the completion gate that could never return
+  `PARTIALLY_VERIFIED` for a missing required command; the gate now has a single
+  rejection path, matching the documented rule that a required command without
+  a run is not evidence of completion.
+
 ### Planned
 
 - An `agent/pre-step` injection path once the harness exposes a supported way to

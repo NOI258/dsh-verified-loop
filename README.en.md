@@ -219,7 +219,7 @@ scripts/          lint
 npm test
 ```
 
-Current result: **80 tests passing** (unit + integration), covering all 16 required scenarios — compile failure, assertion failure, timeout, missing command, environment error, exhausted budget, state corruption, unexpected file changes, completion without verification, protection of user edits, duplicate task, task isolation, interruption recovery, and duplicate execution while a process is still alive. Tests use temporary directories and throwaway git repositories only; no network and no LLM calls.
+Current result: **81 tests passing** (unit + integration), covering all 16 required scenarios — compile failure, assertion failure, timeout, missing command, environment error, exhausted budget, state corruption, unexpected file changes, completion without verification, protection of user edits, duplicate task, task isolation, interruption recovery, duplicate execution while a process is still alive, and a timed-out run whose descendant keeps the stdio pipes open. Tests use temporary directories and throwaway git repositories only; no network and no LLM calls.
 
 ## Limitations
 
@@ -229,7 +229,8 @@ Current result: **80 tests passing** (unit + integration), covering all 16 requi
 4. Real-LLM end-to-end testing is not included; hook/tool behavior is verified through a fake Cordis context and real processes.
 5. Verification commands run with the DSH process's permissions. This is not a sandbox; configure only trusted commands.
 6. On Windows, timeout kills degrade to `child.kill()` and process-group semantics are weaker than on POSIX.
-7. The state directory lives outside the task repository, so `git diff` audits do not include it. If you relocate it inside a repository, add it to `.gitignore`.
+7. If a descendant keeps the stdio pipes open after a timeout or cancellation, `close` may never fire. The run is then settled on a 5-second hard deadline from the evidence already captured, with `closeTimedOut` set to `true` and `stillRunning` reporting the observed process state.
+8. The state directory lives outside the task repository, so `git diff` audits do not include it. If you relocate it inside a repository, add it to `.gitignore`.
 
 ## License
 
