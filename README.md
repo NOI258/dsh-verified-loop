@@ -29,7 +29,7 @@
 | 能力 | 实现 |
 |---|---|
 | 任务状态机 | `IDLE → READING → EDITING → VERIFYING → ANALYZING → RETRYING/RECOVERING → AUDITING → COMPLETED/PARTIALLY_VERIFIED/FAILED/NEEDS_USER/ROLLED_BACK`；非法转换被拒绝 |
-| 验证执行 | Shell 命令（`npm test`、`npm run build`、`tsc --noEmit`、`cargo check` 或项目自定义脚本）；完整 stdout/stderr、退出码、耗时、超时、取消状态 |
+| 验证执行 | Shell 命令（`npm test`、`npm run build`、`tsc --noEmit`、`cargo check` 或项目自定义脚本）；完整 stdout/stderr、退出码、耗时、超时、取消状态；超时/取消后 **5 秒硬截止**结算，不会因残留子进程挂住 |
 | 失败分类 | `COMPILE_ERROR` / `ASSERTION_FAILURE` / `TIMEOUT` / `ENVIRONMENT_ERROR` / `COMMAND_NOT_FOUND` / `PERMISSION_ERROR` / `DEPENDENCY_ERROR` / `UNKNOWN_ERROR` |
 | 重试控制 | 每类预算持久化，默认 3 次以内；超时 2 次；环境/权限/配置类 0–1 次；相同指纹且无修改 → 停止 |
 | 持久化 | 每任务独立状态文件、原子写、跨进程锁、schema 版本、损坏安全失败 |
@@ -169,6 +169,23 @@ verified_task_complete {}
 | `verified_task_complete` | 强制新鲜审计后执行完成门禁 |
 | `verified_task_rollback` | 安全回退插件记录的文件 |
 | `verified_task` | `status` / `resume` / `audit` / `output`（分页读完整原始输出）/ `escalate` |
+
+### 验证结果里要看的字段
+
+`verified_task_verify` 返回的 `verification` 是这次运行的全部证据，判断「跑没跑、成没成」只看它：
+
+| 字段 | 含义 |
+|---|---|
+| `exitCode` | 子进程真实退出码；进程被信号杀掉时为 `null` |
+| `signal` | 终止信号，如 `SIGTERM` / `SIGKILL` |
+| `success` | 仅当未超时、未取消、无 spawn 错误且退出码为 0 时为 `true` |
+| `timedOut` | 超过 `timeoutMs` 被主动终止 |
+| `cancelled` | 调用方通过 AbortSignal 取消 |
+| `stillRunning` | 超时/取消后原进程是否仍在；`null` 表示不适用（正常退出） |
+| `closeTimedOut` | 5 秒硬截止先于 `close` 事件触发，记录由已采集的证据结算 |
+| `stdoutTruncated` / `stderrTruncated` | 超出 `maxCaptureBytes`，完整内容在 artifact 文件里 |
+
+`closeTimedOut=true` 不代表验证通过，只代表这次运行没能干净收尾：拿到的证据照常记录，`success` 一定是 `false`。
 
 ### 状态机
 
